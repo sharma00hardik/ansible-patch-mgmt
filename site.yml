@@ -1,0 +1,5 @@
+- name: Automated Package Management and Patch Deployment
+  hosts: local
+  gather_facts: true
+  roles:
+    - patch_management
