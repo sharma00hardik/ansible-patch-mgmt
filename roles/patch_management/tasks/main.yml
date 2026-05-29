@@ -1,0 +1,94 @@
+- name: Create report directory on remote host
+  file:
+    path: "{{ report_dir }}"
+    state: directory
+    mode: '0755'
+
+- name: Create scripts directory on remote host
+  file:
+    path: "{{ scripts_dir }}"
+    state: directory
+    mode: '0755'
+
+- name: Copy pre-update snapshot script to remote host
+  copy:
+    src: "{{ playbook_dir }}/scripts/pre_update_snapshot.sh"
+    dest: "{{ scripts_dir }}/pre_update_snapshot.sh"
+    mode: '0755'
+
+- name: Copy post-update verification script to remote host
+  copy:
+    src: "{{ playbook_dir }}/scripts/post_update_verify.sh"
+    dest: "{{ scripts_dir }}/post_update_verify.sh"
+    mode: '0755'
+
+- name: Copy report generation script to remote host
+  copy:
+    src: "{{ playbook_dir }}/scripts/generate_report.sh"
+    dest: "{{ scripts_dir }}/generate_report.sh"
+    mode: '0755'
+
+- name: Run pre-update snapshot
+  shell: "{{ scripts_dir }}/pre_update_snapshot.sh"
+  register: snapshot_output
+  changed_when: false
+
+- name: Show snapshot result
+  debug:
+    msg: "{{ snapshot_output.stdout_lines }}"
+
+- name: Deploy local yum repo file from template
+  template:
+    src: local.repo.j2
+    dest: /etc/yum.repos.d/local.repo
+    mode: '0644'
+  when: local_repo_enabled | bool
+
+- name: Clean dnf cache before updating
+  command: dnf clean all
+  changed_when: true
+  when: patch_mode in ['security', 'full']
+
+- name: Apply security patches only
+  dnf:
+    name: '*'
+    state: latest
+    security: true
+    update_only: true
+  when: patch_mode == 'security'
+  notify: reboot after kernel update
+
+- name: Apply all available updates
+  dnf:
+    name: '*'
+    state: latest
+    update_only: true
+  when: patch_mode == 'full'
+  notify: reboot after kernel update
+
+- name: Install defined package list
+  dnf:
+    name: "{{ packages_to_install }}"
+    state: present
+  when: patch_mode == 'packages'
+
+- name: Run post-update verification
+  shell: "{{ scripts_dir }}/post_update_verify.sh"
+  register: verify_output
+  changed_when: false
+
+- name: Show verification result
+  debug:
+    msg: "{{ verify_output.stdout_lines }}"
+
+- name: Generate patch compliance report
+  shell: >
+    {{ scripts_dir }}/generate_report.sh
+    {{ report_dir }}/report_{{ inventory_hostname }}_{{ ansible_date_time.date }}.txt
+  changed_when: false
+
+- name: Fetch compliance report back to control node
+  fetch:
+    src: "{{ report_dir }}/report_{{ inventory_hostname }}_{{ ansible_date_time.date }}.txt"
+    dest: "{{ playbook_dir }}/reports/"
+    flat: false
