@@ -1,0 +1,17 @@
+patch_mode: packages
+
+packages_to_install:
+  - vim
+  - curl
+  - wget
+  - net-tools
+  - bash-completion
+
+local_repo_enabled: false
+local_repo_name: rhel-local
+local_repo_baseurl: "http://repo.internal.example.com/rhel9/baseos"
+local_repo_gpgcheck: 0
+
+report_dir: /tmp/patch_reports
+
+scripts_dir: /tmp/patch_scripts
